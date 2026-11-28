@@ -1,28 +1,37 @@
 {
-  "name": "sandcastle",
+  "name": "spade",
   "version": "1.0.0",
   "private": true,
-  "exports": {
-    ".": "./dist/index.js"
-  },
-  "bin": {
-    "sandcastle": "./dist/cli.js"
-  },
   "type": "module",
+  "bin": {
+    "spade": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/cli.js",
-    "dev": "tsx watch src/index.ts",
-    "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "@types/node": "^22.20.7",
-    "@types/yargs": "^17.0.35",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check --write .",
+    "ci": "biome ci . && tsc --noEmit && vitest run",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "prepare": "lefthook install"
   },
   "dependencies": {
     "@boatdev/sdk": "^1.14.0",
@@ -30,5 +39,15 @@
     "yaml": "^2.9.1",
     "yargs": "^18.2.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^22.20.7",
+    "@types/yargs": "^17.0.35",
+    "@vitest/coverage-v8": "^5.1.2",
+    "lefthook": "^2.2.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
   }
 }

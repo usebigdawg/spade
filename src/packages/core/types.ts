@@ -1,6 +1,7 @@
 export interface RunInstruction {
     type: 'run';
     command: string;
+    user?: 'root' | 'default';
 }
 
 export interface CopyInstruction {
@@ -9,7 +10,7 @@ export interface CopyInstruction {
     destination: string;
 }
 
-export type BuildInstruction = | RunInstruction | CopyInstruction;
+export type BuildInstruction = RunInstruction | CopyInstruction;
 
 export interface OperatingSystem {
     distribution: string;
@@ -32,12 +33,6 @@ export interface BuildResult {
     provider: string;
     duration: number;
     createdAt: Date;
-}
-
-export interface RunInstruction {
-    type: 'run';
-    command: string;
-    user?: 'root' | 'default';
 }
 
 export interface BuildContext {

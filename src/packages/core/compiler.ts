@@ -1,14 +1,10 @@
 import type { Specification } from '../schema/index.js';
-import type { ComponentRegistry } from './registry.js';
-
-import type { BuildPlan, BuildInstruction, OperatingSystem } from './types.js';
-
 import type { ComponentContext } from './component.js';
+import type { ComponentRegistry } from './registry.js';
+import type { BuildInstruction, BuildPlan, OperatingSystem } from './types.js';
 
 export class Compiler {
-    constructor(
-        private readonly registry: ComponentRegistry,
-    ) { }
+    constructor(private readonly registry: ComponentRegistry) {}
 
     async compile(spec: Specification): Promise<BuildPlan> {
         const os: OperatingSystem = spec.os ?? {
@@ -21,35 +17,27 @@ export class Compiler {
         const instructions: BuildInstruction[] = [];
 
         // System packages
-        instructions.push(
-            ...this.resolvePackages(spec.packages, os),
-        );
+        instructions.push(...this.resolvePackages(spec.packages, os));
 
         // Languages
         for (const [name, config] of Object.entries(spec.languages)) {
             const component = this.registry.get('language', name);
 
-            instructions.push(
-                ...await component.resolve(config, context),
-            );
+            instructions.push(...(await component.resolve(config, context)));
         }
 
         // Services
         for (const [name, config] of Object.entries(spec.services)) {
             const component = this.registry.get('service', name);
 
-            instructions.push(
-                ...await component.resolve(config, context),
-            );
+            instructions.push(...(await component.resolve(config, context)));
         }
 
         // Tools
-        for (const name of spec.tools) {
+        for (const [name, config] of Object.entries(spec.tools)) {
             const component = this.registry.get('tool', name);
 
-            instructions.push(
-                ...await component.resolve({}, context),
-            );
+            instructions.push(...(await component.resolve(config, context)));
         }
 
         // Custom build steps
@@ -90,9 +78,7 @@ export class Compiler {
         }
 
         if (os.distribution !== 'ubuntu') {
-            throw new Error(
-                `Unsupported package manager for ${os.distribution}`,
-            );
+            throw new Error(`Unsupported package manager for ${os.distribution}`);
         }
 
         for (const name of packages) {
@@ -105,12 +91,12 @@ export class Compiler {
             {
                 type: 'run',
                 command: 'apt-get update',
-                user: 'root'
+                user: 'root',
             },
             {
                 type: 'run',
                 command: `apt-get install -y ${packages.join(' ')}`,
-                user: 'root'
+                user: 'root',
             },
         ];
     }

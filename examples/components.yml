@@ -1,0 +1,28 @@
+version: 1
+name: spade-components-check
+provider: boat
+
+services:
+  postgres:
+    version: 17
+  redis:
+  mysql:
+
+tools:
+  docker:
+  gh:
+  uv:
+  bun:
+
+test:
+  - run: cat /proc/1/comm
+  - run: psql --version
+  - run: redis-server --version
+  - run: mysqld --version
+  - run: docker --version
+  - run: docker compose version
+  - run: gh --version
+  - run: uv --version
+  - run: bun --version
+  - run: systemctl is-enabled postgresql redis-server mysql docker
+  - run: id -nG | grep -qw docker || getent group docker | grep -qw "$(id -un)"

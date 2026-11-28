@@ -5,9 +5,7 @@ export class ProviderRegistry {
 
     register(provider: Provider): void {
         if (this.providers.has(provider.name)) {
-            throw new Error(
-                `Provider already registered: ${provider.name}`,
-            );
+            throw new Error(`Provider already registered: ${provider.name}`);
         }
 
         this.providers.set(provider.name, provider);
