@@ -1,6 +1,6 @@
 // Register a custom component and a custom provider, then build.
 // Run: npm run build && node examples/extend/index.js
-import { createBuilder } from 'spade';
+import { createBuilder } from '@usebigdawg/spade';
 import { just } from './just.js';
 import { scriptProvider } from './script-provider.js';
 

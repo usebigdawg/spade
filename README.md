@@ -25,8 +25,8 @@ once and build it on any supported provider. To change provider, change one line
 Requires Node.js 22.12 or later.
 
 ```sh
-npm install
-cp .env.example .env        # add your provider credentials
+npm install @usebigdawg/spade
+export BOAT_API_KEY=...     # your provider credentials, or put them in .env
 ```
 
 Write a spec:
@@ -68,7 +68,7 @@ test:
 Build it:
 
 ```sh
-npm run dev -- build template.yml
+npx spade build template.yml
 ```
 
 ## Specification
@@ -113,7 +113,7 @@ A component with no config can have an empty value (`redis:`). See
 ## SDK
 
 ```js
-import { createBuilder } from 'spade';
+import { createBuilder } from '@usebigdawg/spade';
 
 // Built-in components and providers. Credentials come from process.env.
 const builder = createBuilder();
@@ -145,7 +145,7 @@ spec and returns the steps that install it.
 
 ```js
 // just.js
-import { defineComponent, prerequisites, root } from 'spade';
+import { defineComponent, prerequisites, root } from '@usebigdawg/spade';
 
 export const just = defineComponent({
     name: 'just',
@@ -184,7 +184,7 @@ A provider receives the compiled plan and builds the snapshot on its platform.
 
 ```js
 // my-provider.js
-import { defineProvider } from 'spade';
+import { defineProvider } from '@usebigdawg/spade';
 
 export const myProvider = defineProvider({
     name: 'my-cloud',
@@ -205,7 +205,7 @@ export const myProvider = defineProvider({
 ### Register and build
 
 ```js
-import { createBuilder } from 'spade';
+import { createBuilder } from '@usebigdawg/spade';
 import { just } from './just.js';
 import { myProvider } from './my-provider.js';
 
@@ -229,6 +229,8 @@ npm run build && node examples/extend/index.js
 ## Development
 
 ```sh
+npm install
+npm run dev -- build examples/template.yml
 npm test          # unit tests
 npm run check     # lint and format, with fixes
 npm run ci        # lint, typecheck, tests
@@ -236,3 +238,13 @@ npm run ci        # lint, typecheck, tests
 
 Git hooks (lefthook) install on `npm install`. Pre-commit formats the staged files. Pre-push
 runs `npm run ci`.
+
+## Tell your agent
+
+Give this prompt to your coding agent to get a spec for your project:
+
+```text
+Read the Spade README at https://github.com/usebigdawg/spade. Look at this repository and find the
+languages, services, tools and apt packages it needs. Write a spade.yml spec for it, with test
+steps that check each one, and build it with `npx @usebigdawg/spade build spade.yml`.
+```

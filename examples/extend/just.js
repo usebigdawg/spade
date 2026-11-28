@@ -1,5 +1,5 @@
 // A custom tool component: installs `just` from its install script.
-import { defineComponent, prerequisites, requireUbuntu, root } from 'spade';
+import { defineComponent, prerequisites, requireUbuntu, root } from '@usebigdawg/spade';
 
 export const just = defineComponent({
     name: 'just',
