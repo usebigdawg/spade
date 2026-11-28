@@ -1,6 +1,9 @@
 version: 1
 name: development
 provider: boat
+workdir: /home/user/app
+env:
+  SANDCASTLE_TEST_VALUE: boat-env-ok
 
 os:
   distribution: ubuntu
@@ -22,6 +25,8 @@ build:
       destination: /home/user/example.json
 
 test:
+  - run: node -e "require('node:assert').strictEqual(process.env.SANDCASTLE_TEST_VALUE, 'boat-env-ok')"
+  - run: node -e "require('node:assert').strictEqual(process.cwd(), '/home/user/app')"
   - run: node --version
   - run: npm --version
   - run: tsc --version

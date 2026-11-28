@@ -58,6 +58,7 @@ export class BoatProvider implements Provider {
 
         const sandboxId = await this.createSandbox();
 
+        let buildError: unknown;
         try {
             console.log(`Sandbox created: ${sandboxId}`);
 
@@ -85,6 +86,7 @@ export class BoatProvider implements Provider {
                     sandboxId,
                     instruction,
                     context,
+                    plan,
                 );
             }
 
@@ -97,6 +99,7 @@ export class BoatProvider implements Provider {
                     sandboxId,
                     test,
                     context,
+                    plan,
                 );
             }
 
@@ -118,10 +121,26 @@ export class BoatProvider implements Provider {
                 duration: Date.now() - startedAt,
                 createdAt: snapshot.createdAt,
             };
+        } catch (error) {
+            buildError = error;
+            throw error;
         } finally {
-            await this.deleteSandbox(sandboxId);
+            try {
+                await this.deleteSandbox(sandboxId);
+                console.log('Sandbox deleted');
+            } catch (cleanupError) {
+                if (buildError !== undefined) {
+                    throw new AggregateError(
+                        [buildError, cleanupError],
+                        'Build failed and sandbox cleanup also failed',
+                        { cause: buildError },
+                    );
+                }
 
-            console.log('Sandbox deleted');
+                throw new Error('Build succeeded but sandbox cleanup failed', {
+                    cause: cleanupError,
+                });
+            }
         }
     }
 
@@ -156,6 +175,10 @@ export class BoatProvider implements Provider {
 
         const duration = (Date.now() - startedAt) / 1000;
 
+        if (!('exitCode' in result)) {
+            throw new Error(`Command did not complete synchronously: ${command}`);
+        }
+
         if (
             !result.success ||
             result.exitCode !== 0 ||
@@ -181,16 +204,43 @@ export class BoatProvider implements Provider {
         return result.stdout ?? '';
     }
 
+    private commandWithEnvironment(
+        command: string,
+        env: Record<string, string>,
+    ): string {
+        const entries = Object.entries(env);
+        if (entries.length === 0) return command;
+
+        const assignments = entries
+            .map(([key, value]) => {
+                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+                    throw new Error(`Invalid environment variable name: ${key}`);
+                }
+                return `${key}=${this.escapeShell(value)}`;
+            })
+            .join(' ');
+        return `env ${assignments} bash -c ${this.escapeShell(command)}`;
+    }
+
     private async executeInstruction(
         sandboxId: string,
         instruction: BuildInstruction,
         context: BuildContext,
+        plan: BuildPlan,
     ): Promise<void> {
         switch (instruction.type) {
             case 'run': {
+                const workingDirectory = plan.workdir
+                    ? (plan.workdir.startsWith('/') ? plan.workdir : `/home/user/${plan.workdir}`)
+                    : undefined;
+                const script = [
+                    workingDirectory ? `mkdir -p -- ${this.escapeShell(workingDirectory)}` : '',
+                    workingDirectory ? `cd -- ${this.escapeShell(workingDirectory)}` : '',
+                    this.commandWithEnvironment(instruction.command, plan.env),
+                ].filter(Boolean).join(' && ');
                 const command = instruction.user === 'root'
-                    ? `sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a bash -c ${this.escapeShell(instruction.command)}`
-                    : instruction.command;
+                    ? `sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a bash -c ${this.escapeShell(script)}`
+                    : script;
 
                 const output = await this.executeCommand(
                     sandboxId,
@@ -237,6 +287,7 @@ export class BoatProvider implements Provider {
             ? destination
             : `/home/user/${destination}`;
 
+        let copyError: unknown;
         try {
             await this.client.writeFile({
                 sandboxId,
@@ -254,11 +305,28 @@ export class BoatProvider implements Provider {
                 sandboxId,
                 `mkdir -p "$(dirname -- ${target})" && cp -- ${temporary} ${target}`,
             );
+        } catch (error) {
+            copyError = error;
+            throw error;
         } finally {
-            await this.executeCommand(
-                sandboxId,
-                `rm -f -- ${this.escapeShell(temporaryPath)}`,
-            );
+            try {
+                await this.executeCommand(
+                    sandboxId,
+                    `rm -f -- ${this.escapeShell(temporaryPath)}`,
+                );
+            } catch (cleanupError) {
+                if (copyError !== undefined) {
+                    throw new AggregateError(
+                        [copyError, cleanupError],
+                        'File copy failed and temporary-file cleanup also failed',
+                        { cause: copyError },
+                    );
+                }
+
+                throw new Error('File copy succeeded but temporary-file cleanup failed', {
+                    cause: cleanupError,
+                });
+            }
         }
     }
 
