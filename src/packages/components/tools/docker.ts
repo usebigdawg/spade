@@ -23,8 +23,8 @@ export const DockerComponent: Component = {
         requireUbuntu('Docker', context);
 
         return [
-            ...prerequisites(),
-            ...aptRepository({
+            prerequisites(),
+            aptRepository({
                 name: 'docker',
                 keyUrl: 'https://download.docker.com/linux/ubuntu/gpg',
                 dearmor: true,
@@ -32,7 +32,7 @@ export const DockerComponent: Component = {
                 suite: '$VERSION_CODENAME',
                 components: 'stable',
             }),
-            ...aptInstall([
+            aptInstall([
                 'docker-ce',
                 'docker-ce-cli',
                 'containerd.io',

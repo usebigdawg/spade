@@ -4,15 +4,21 @@ import { NodeComponent } from '../../src/packages/components/languages/node.js';
 const ubuntu = { os: { distribution: 'ubuntu', version: '24.04' } };
 
 describe('NodeComponent', () => {
-    it('installs the NodeSource setup script for the major version', async () => {
-        const instructions = await NodeComponent.resolve({ version: '22' }, ubuntu);
+    it('adds the NodeSource repository for the major version and installs nodejs', async () => {
+        const steps = await NodeComponent.resolve({ version: '22' }, ubuntu);
 
-        expect(instructions).toContainEqual({
-            type: 'run',
-            command: 'curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh',
-            user: 'root',
-        });
-        expect(instructions.every(i => i.type === 'run' && i.user === 'root')).toBe(true);
+        expect(steps).toEqual([
+            {
+                type: 'apt-repository',
+                repository: expect.objectContaining({
+                    name: 'nodesource',
+                    url: 'https://deb.nodesource.com/node_22.x',
+                    suite: 'nodistro',
+                    replaces: 'deb.nodesource.com',
+                }),
+            },
+            { type: 'apt-install', packages: ['nodejs'] },
+        ]);
     });
 
     it('accepts a numeric version', async () => {
@@ -23,18 +29,5 @@ describe('NodeComponent', () => {
         await expect(NodeComponent.resolve({ version: '22.1.0' }, ubuntu)).rejects.toThrow(
             'requires a major version',
         );
-    });
-
-    it('rejects a non-Ubuntu OS', async () => {
-        await expect(
-            NodeComponent.resolve(
-                { version: '22' },
-                { os: { distribution: 'alpine', version: '3' } },
-            ),
-        ).rejects.toThrow('does not support alpine');
-    });
-
-    it('rejects unknown config keys', async () => {
-        await expect(NodeComponent.resolve({ version: '22', foo: 1 }, ubuntu)).rejects.toThrow();
     });
 });

@@ -27,7 +27,7 @@ build:
 test:
   - run: node -e "require('node:assert').strictEqual(process.env.SPADE_TEST_VALUE, 'boat-env-ok')"
   - run: node -e "require('node:assert').strictEqual(process.cwd(), '/home/user/app')"
-  - run: node --version
+  - run: node --version | grep -q "^v22\."
   - run: npm --version
   - run: tsc --version
   - run: rg --version

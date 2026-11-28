@@ -1,7 +1,8 @@
 import type { Specification } from '../schema/index.js';
+import { type ComponentStep, lowerAptSteps } from './apt.js';
 import type { ComponentContext } from './component.js';
 import type { ComponentRegistry } from './registry.js';
-import type { BuildInstruction, BuildPlan, OperatingSystem } from './types.js';
+import type { BuildPlan, OperatingSystem, PlanComponent } from './types.js';
 
 export class Compiler {
     constructor(private readonly registry: ComponentRegistry) {}
@@ -14,31 +15,33 @@ export class Compiler {
 
         const context: ComponentContext = { os };
 
-        const instructions: BuildInstruction[] = [];
+        const steps: ComponentStep[] = [];
+        const planComponents: PlanComponent[] = [];
 
-        // System packages
-        instructions.push(...this.resolvePackages(spec.packages, os));
-
-        // Languages
-        for (const [name, config] of Object.entries(spec.languages)) {
-            const component = this.registry.get('language', name);
-
-            instructions.push(...(await component.resolve(config, context)));
+        if (spec.packages.length > 0) {
+            if (os.distribution !== 'ubuntu') {
+                throw new Error(`Unsupported package manager for ${os.distribution}`);
+            }
+            steps.push({ type: 'apt-install', packages: spec.packages });
         }
 
-        // Services
-        for (const [name, config] of Object.entries(spec.services)) {
-            const component = this.registry.get('service', name);
+        const components = [
+            ['language', spec.languages],
+            ['service', spec.services],
+            ['tool', spec.tools],
+        ] as const;
 
-            instructions.push(...(await component.resolve(config, context)));
+        for (const [category, entries] of components) {
+            for (const [name, config] of Object.entries(entries)) {
+                const component = this.registry.get(category, name);
+                planComponents.push({ category, name });
+
+                steps.push(...(await component.resolve(config, context)));
+            }
         }
 
-        // Tools
-        for (const [name, config] of Object.entries(spec.tools)) {
-            const component = this.registry.get('tool', name);
-
-            instructions.push(...(await component.resolve(config, context)));
-        }
+        // Apt steps are merged and run first. Other component steps keep their order.
+        const instructions = lowerAptSteps(steps);
 
         // Custom build steps
         for (const step of spec.build) {
@@ -64,40 +67,12 @@ export class Compiler {
             os,
             env: spec.env,
             workdir: spec.workdir,
+            components: planComponents,
             instructions,
             tests: spec.test.map(step => ({
                 type: 'run',
                 command: step.run,
             })),
         };
-    }
-
-    private resolvePackages(packages: string[], os: OperatingSystem): BuildInstruction[] {
-        if (packages.length === 0) {
-            return [];
-        }
-
-        if (os.distribution !== 'ubuntu') {
-            throw new Error(`Unsupported package manager for ${os.distribution}`);
-        }
-
-        for (const name of packages) {
-            if (!/^[a-z0-9][a-z0-9+.-]*$/.test(name)) {
-                throw new Error(`Invalid package name: ${name}`);
-            }
-        }
-
-        return [
-            {
-                type: 'run',
-                command: 'apt-get update',
-                user: 'root',
-            },
-            {
-                type: 'run',
-                command: `apt-get install -y ${packages.join(' ')}`,
-                user: 'root',
-            },
-        ];
     }
 }

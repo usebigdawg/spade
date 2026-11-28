@@ -15,6 +15,6 @@ export const MysqlComponent: Component = {
 
         requireUbuntu('MySQL', context);
 
-        return [...aptInstall(['mysql-server']), enableService('mysql')];
+        return [aptInstall(['mysql-server']), enableService('mysql')];
     },
 };

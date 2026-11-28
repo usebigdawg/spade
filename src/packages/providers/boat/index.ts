@@ -11,6 +11,18 @@ import type { BuildContext, BuildInstruction, BuildPlan, BuildResult } from '../
 
 const SANDBOX_HOME = '/home/user';
 
+/**
+ * The Boat base image ships some runtimes that come before /usr/bin on PATH. When a plan
+ * installs the same component, remove the preinstalled copy so the installed version is used.
+ */
+const BASE_IMAGE_CONFLICTS: Record<string, string> = {
+    // Node.js via nvm: ~/.nvm/versions/node/*/bin on PATH, links in /usr/local/bin.
+    'language:node': [
+        `rm -rf -- ${SANDBOX_HOME}/.nvm /etc/profile.d/nvm.sh`,
+        'find /usr/local/bin -maxdepth 1 -lname "*/.nvm/*" -delete',
+    ].join(' && '),
+};
+
 export interface BoatProviderOptions {
     apiKey: string;
     baseUrl?: string;
@@ -115,6 +127,17 @@ export class BoatProvider implements Provider {
                 console.log('Sandbox ready');
 
                 await this.executeCommand(sandboxId, 'sudo -n true');
+
+                for (const component of plan.components) {
+                    const cleanup = BASE_IMAGE_CONFLICTS[`${component.category}:${component.name}`];
+                    if (cleanup) {
+                        console.log(`Removing preinstalled ${component.name} from base image`);
+                        await this.executeCommand(
+                            sandboxId,
+                            `sudo -n bash -c ${escapeShell(cleanup)}`,
+                        );
+                    }
+                }
 
                 const total = plan.instructions.length;
 

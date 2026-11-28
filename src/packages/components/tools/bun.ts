@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Component } from '../../core/component.js';
 import { VersionSchema } from '../../schema/specification.js';
-import { prerequisites, requireUbuntu, root, SEMVER } from '../shared.js';
+import { aptInstall, prerequisites, requireUbuntu, root, SEMVER } from '../shared.js';
 
 const BunConfigSchema = z.object({ version: VersionSchema.optional() }).strict();
 
@@ -23,9 +23,9 @@ export const BunComponent: Component = {
         const tag = version ? ` -s bun-v${version}` : '';
 
         return [
-            ...prerequisites(),
+            prerequisites(),
             // The Bun installer needs unzip.
-            root('apt-get install -y unzip'),
+            aptInstall(['unzip']),
             root(`curl -fsSL https://bun.sh/install | env BUN_INSTALL=/usr/local bash${tag}`),
         ];
     },

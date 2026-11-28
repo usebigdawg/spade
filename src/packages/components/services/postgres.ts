@@ -27,8 +27,8 @@ export const PostgresComponent: Component = {
         }
 
         return [
-            ...prerequisites(),
-            ...aptRepository({
+            prerequisites(),
+            aptRepository({
                 name: 'pgdg',
                 keyUrl: 'https://www.postgresql.org/media/keys/ACCC4CF8.asc',
                 dearmor: true,
@@ -36,7 +36,7 @@ export const PostgresComponent: Component = {
                 suite: '$VERSION_CODENAME-pgdg',
                 components: 'main',
             }),
-            ...aptInstall([`postgresql-${version}`]),
+            aptInstall([`postgresql-${version}`]),
             enableService('postgresql'),
         ];
     },

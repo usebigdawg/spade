@@ -22,8 +22,8 @@ export const RedisComponent: Component = {
         requireUbuntu('Redis', context);
 
         return [
-            ...prerequisites(),
-            ...aptRepository({
+            prerequisites(),
+            aptRepository({
                 name: 'redis',
                 keyUrl: 'https://packages.redis.io/gpg',
                 dearmor: true,
@@ -31,7 +31,7 @@ export const RedisComponent: Component = {
                 suite: '$VERSION_CODENAME',
                 components: 'main',
             }),
-            ...aptInstall(['redis']),
+            aptInstall(['redis']),
             enableService('redis-server'),
         ];
     },

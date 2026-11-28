@@ -16,15 +16,15 @@ export const GhComponent: Component = {
         requireUbuntu('GitHub CLI', context);
 
         return [
-            ...prerequisites(),
-            ...aptRepository({
+            prerequisites(),
+            aptRepository({
                 name: 'githubcli',
                 keyUrl: 'https://cli.github.com/packages/githubcli-archive-keyring.gpg',
                 url: 'https://cli.github.com/packages',
                 suite: 'stable',
                 components: 'main',
             }),
-            ...aptInstall(['gh']),
+            aptInstall(['gh']),
         ];
     },
 };

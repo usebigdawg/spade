@@ -17,12 +17,19 @@ export interface OperatingSystem {
     version: string;
 }
 
+export interface PlanComponent {
+    category: 'language' | 'service' | 'tool';
+    name: string;
+}
+
 export interface BuildPlan {
     name: string;
     provider: string;
     os: OperatingSystem;
     env: Record<string, string>;
     workdir?: string;
+    /** The components in the spec. Providers use this to prepare their base image. */
+    components: PlanComponent[];
     instructions: BuildInstruction[];
     tests: RunInstruction[];
 }

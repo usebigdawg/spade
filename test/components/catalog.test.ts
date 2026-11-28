@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createComponentRegistry } from '../../src/packages/components/index.js';
 import type { ComponentCategory } from '../../src/packages/core/index.js';
+import { lowerAptSteps } from '../../src/packages/core/index.js';
 
 const registry = createComponentRegistry();
 const ubuntu = { os: { distribution: 'ubuntu', version: '24.04' } };
 const alpine = { os: { distribution: 'alpine', version: '3.20' } };
 
 async function commands(category: ComponentCategory, name: string, config: unknown = {}) {
-    const instructions = await registry.get(category, name).resolve(config, ubuntu);
+    const instructions = lowerAptSteps(await registry.get(category, name).resolve(config, ubuntu));
     expect(instructions.every(i => i.type === 'run' && i.user === 'root')).toBe(true);
     return instructions.map(i => (i.type === 'run' ? i.command : ''));
 }

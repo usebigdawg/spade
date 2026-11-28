@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Component } from '../../core/component.js';
 import { VersionSchema } from '../../schema/specification.js';
-import { MAJOR_VERSION, prerequisites, requireUbuntu, root } from '../shared.js';
+import { aptInstall, aptRepository, MAJOR_VERSION, requireUbuntu } from '../shared.js';
 
 const NodeConfigSchema = z
     .object({
@@ -9,6 +9,7 @@ const NodeConfigSchema = z
     })
     .strict();
 
+/** Installs Node.js and npm from the NodeSource apt repository. */
 export const NodeComponent: Component = {
     name: 'node',
 
@@ -24,13 +25,17 @@ export const NodeComponent: Component = {
         }
 
         return [
-            ...prerequisites(),
-            root(
-                `curl -fsSL https://deb.nodesource.com/setup_${version}.x -o /tmp/nodesource_setup.sh`,
-            ),
-            root('bash /tmp/nodesource_setup.sh'),
-            // The NodeSource setup script runs apt-get update.
-            root('apt-get install -y nodejs'),
+            aptRepository({
+                name: 'nodesource',
+                keyUrl: 'https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key',
+                dearmor: true,
+                url: `https://deb.nodesource.com/node_${version}.x`,
+                suite: 'nodistro',
+                components: 'main',
+                // Remove sources for all Node.js versions, so apt cannot pick a different major.
+                replaces: 'deb.nodesource.com',
+            }),
+            aptInstall(['nodejs']),
         ];
     },
 };

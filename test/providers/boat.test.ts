@@ -45,6 +45,7 @@ function plan(overrides: Partial<BuildPlan> = {}): BuildPlan {
         provider: 'boat',
         os: { distribution: 'ubuntu', version: '24.04' },
         env: {},
+        components: [],
         instructions: [],
         tests: [],
         ...overrides,
@@ -117,6 +118,24 @@ describe('BoatProvider', () => {
             sandboxId: 'sbx-1',
             xAsciiConfirmDelete: 'sbx-1',
         });
+    });
+
+    it('removes the preinstalled nvm Node.js when the plan installs node', async () => {
+        await provider.build(plan({ components: [{ category: 'language', name: 'node' }] }), {
+            rootDir: fixtures,
+        });
+
+        expect(commands()[1]).toBe(
+            `sudo -n bash -c 'rm -rf -- /home/user/.nvm /etc/profile.d/nvm.sh && find /usr/local/bin -maxdepth 1 -lname "*/.nvm/*" -delete'`,
+        );
+    });
+
+    it('keeps the base image when no component conflicts', async () => {
+        await provider.build(plan({ components: [{ category: 'tool', name: 'gh' }] }), {
+            rootDir: fixtures,
+        });
+
+        expect(commands().some(c => c.includes('.nvm'))).toBe(false);
     });
 
     it('applies workdir and env to run instructions', async () => {

@@ -38,16 +38,32 @@ describe('Compiler', () => {
         ).rejects.toThrow('Unsupported package manager for alpine');
     });
 
-    it('orders instructions: packages, languages, build steps', async () => {
+    it('runs merged apt steps first, then component steps, then build steps', async () => {
         const plan = await compile(
-            'packages: [git]\nlanguages: { node: { version: 22 } }\nbuild:\n  - run: echo hi\n  - copy: { source: a, destination: b }\n',
+            'packages: [git]\nlanguages: { node: { version: 22 } }\nservices: { redis: }\nbuild:\n  - run: echo hi\n  - copy: { source: a, destination: b }\n',
         );
+        const commands = plan.instructions.map(i => (i.type === 'run' ? i.command : 'copy'));
 
-        expect(plan.instructions[0]).toMatchObject({ command: 'apt-get update' });
-        expect(plan.instructions[1]).toMatchObject({ command: 'apt-get install -y git' });
-        expect(plan.instructions.at(-3)).toMatchObject({ command: 'apt-get install -y nodejs' });
-        expect(plan.instructions.at(-2)).toEqual({ type: 'run', command: 'echo hi' });
-        expect(plan.instructions.at(-1)).toEqual({ type: 'copy', source: 'a', destination: 'b' });
+        expect(commands).toEqual([
+            'apt-get update',
+            'apt-get install -y curl ca-certificates gnupg',
+            expect.stringContaining('/etc/apt/sources.list.d/nodesource.list'),
+            expect.stringContaining('/etc/apt/sources.list.d/redis.list'),
+            'apt-get update',
+            'apt-get install -y git nodejs redis',
+            'systemctl enable redis-server',
+            'echo hi',
+            'copy',
+        ]);
+    });
+
+    it('lists the components in the plan', async () => {
+        const plan = await compile('languages: { node: { version: 22 } }\ntools: { gh: }\n');
+
+        expect(plan.components).toEqual([
+            { category: 'language', name: 'node' },
+            { category: 'tool', name: 'gh' },
+        ]);
     });
 
     it('maps test steps to run instructions', async () => {
@@ -68,12 +84,16 @@ describe('Compiler', () => {
         );
     });
 
-    it('resolves services before tools, with their config', async () => {
-        const plan = await compile('services: { postgres: { version: 17 } }\ntools: { gh: {} }\n');
+    it('runs apt-get update twice for all built-in components together', async () => {
+        const plan = await compile(
+            'languages: { node: { version: 22 } }\nservices: { postgres: { version: 17 }, redis:, mysql: }\ntools: { docker:, gh:, uv:, bun: }\n',
+        );
         const commands = plan.instructions.map(i => (i.type === 'run' ? i.command : ''));
 
-        expect(commands.indexOf('apt-get install -y postgresql-17')).toBeLessThan(
-            commands.indexOf('apt-get install -y gh'),
-        );
+        expect(commands.filter(c => c === 'apt-get update')).toHaveLength(2);
+        expect(commands.filter(c => c.startsWith('apt-get install'))).toEqual([
+            'apt-get install -y curl ca-certificates gnupg',
+            'apt-get install -y nodejs postgresql-17 redis mysql-server docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin gh unzip',
+        ]);
     });
 });

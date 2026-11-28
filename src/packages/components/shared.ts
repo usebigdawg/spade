@@ -1,9 +1,18 @@
+import {
+    APT_PREREQUISITES,
+    type AptInstallStep,
+    type AptRepository,
+    type AptRepositoryStep,
+} from '../core/apt.js';
 import type { ComponentContext } from '../core/component.js';
 import type { RunInstruction } from '../core/types.js';
+
+export type { AptRepository } from '../core/apt.js';
 
 export const MAJOR_VERSION = /^\d+$/;
 export const SEMVER = /^\d+\.\d+\.\d+$/;
 
+/** A shell command that runs as root. */
 export function root(command: string): RunInstruction {
     return { type: 'run', command, user: 'root' };
 }
@@ -14,49 +23,19 @@ export function requireUbuntu(label: string, context: ComponentContext): void {
     }
 }
 
-/** Install the tools that the apt repository setup and installer scripts need. */
-export function prerequisites(): RunInstruction[] {
-    return [root('apt-get update'), root('apt-get install -y curl ca-certificates gnupg')];
+/** Install curl, ca-certificates and gnupg. Merged with all other apt installs. */
+export function prerequisites(): AptInstallStep {
+    return aptInstall(APT_PREREQUISITES);
 }
 
-export interface AptRepository {
-    /** File name in /etc/apt/sources.list.d and /etc/apt/keyrings, without extension. */
-    name: string;
-    keyUrl: string;
-    /** True when the key is ASCII-armored and must be converted with gpg --dearmor. */
-    dearmor?: boolean;
-    /** Repository URL. */
-    url: string;
-    /** Suite. `$VERSION_CODENAME` expands to the Ubuntu codename (for example noble). */
-    suite: string;
-    components: string;
+/** Add a signed apt repository. All repositories are added before one apt-get update. */
+export function aptRepository(repository: AptRepository): AptRepositoryStep {
+    return { type: 'apt-repository', repository };
 }
 
-/**
- * Add a signed apt repository. The key goes to /etc/apt/keyrings.
- * Existing source files for the same URL are removed first: base images often have the
- * repository already, with a different key path, and apt rejects conflicting Signed-By values.
- */
-export function aptRepository(repository: AptRepository): RunInstruction[] {
-    const keyPath = `/etc/apt/keyrings/${repository.name}.gpg`;
-    const download = repository.dearmor
-        ? `curl -fsSL ${repository.keyUrl} | gpg --dearmor --yes -o ${keyPath}`
-        : `curl -fsSL ${repository.keyUrl} -o ${keyPath}`;
-    const source = `deb [arch=$(dpkg --print-architecture) signed-by=${keyPath}] ${repository.url} ${repository.suite} ${repository.components}`;
-
-    return [
-        root(`grep -lsF -- '${repository.url}' /etc/apt/sources.list.d/* | xargs -r rm -f --`),
-        root('install -d -m 0755 /etc/apt/keyrings'),
-        root(download),
-        root(`chmod a+r ${keyPath}`),
-        root(
-            `. /etc/os-release && echo "${source}" > /etc/apt/sources.list.d/${repository.name}.list`,
-        ),
-    ];
-}
-
-export function aptInstall(packages: string[]): RunInstruction[] {
-    return [root('apt-get update'), root(`apt-get install -y ${packages.join(' ')}`)];
+/** Install apt packages. All installs are merged into one apt-get install. */
+export function aptInstall(packages: string[]): AptInstallStep {
+    return { type: 'apt-install', packages };
 }
 
 /** Enable a systemd unit so that it starts when a restored sandbox boots. */

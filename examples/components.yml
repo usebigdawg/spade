@@ -2,6 +2,10 @@ version: 1
 name: spade-components-check
 provider: boat
 
+languages:
+  node:
+    version: 22
+
 services:
   postgres:
     version: 17
@@ -15,6 +19,8 @@ tools:
   bun:
 
 test:
+  - run: node --version | grep -q "^v22\."
+  - run: npm --version
   - run: cat /proc/1/comm
   - run: psql --version
   - run: redis-server --version

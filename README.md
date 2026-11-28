@@ -1,52 +1,38 @@
 # Spade
 
-Create sandbox snapshots from one YAML file on any provider.
+Create sandbox snapshots from one YAML file, on any provider.
 
-Each sandbox provider has its own API and image format. Spade lets you define the environment
-once and build it on any supported provider. To move to a different provider, change one line.
+Each sandbox provider has its own API and image format. With Spade you define the environment
+once and build it on any supported provider. To change provider, change one line.
 
 ## Features
 
-- One YAML spec for OS, languages, services, tools, apt packages, env vars, working directory,
-  build steps and tests
-- Services are enabled, so they start when the snapshot boots
-- Copy local files into the sandbox
-- Test steps run before the snapshot is saved. A failed test stops the build.
-- The spec is validated before any sandbox is created. Unknown keys are errors.
-- The sandbox is always deleted, also when the build fails
-- Use it as a CLI (`spade build <file>`) or as an SDK (`createBuilder()`)
-- Add your own components and providers from JS or TS
+- **Provider-agnostic specs**: one YAML file for OS, languages, services, tools, packages, env
+  vars, files and tests.
+- **Spec validation before building**: invalid values and unknown keys fail before a sandbox is
+  created.
+- **Build tests**: test steps must pass, or no snapshot is saved.
+- **Boot-enabled services**: Postgres, Redis and MySQL start when the snapshot boots.
+- **Local file copy**: copy files from your machine into the snapshot.
+- **Merged apt installs**: one `apt-get install` for all components, with at most two
+  `apt-get update` runs.
+- **Automatic cleanup**: the sandbox is deleted after every build, also after a failure.
+- **CLI and SDK**: `spade build <file>` or `createBuilder()` in Node.js.
+- **Extensible**: register your own components and providers from JS or TS.
 
-## Supported providers
-
-| Provider                 | `provider` | Environment variables                      |
-| ------------------------ | ---------- | ------------------------------------------ |
-| [Boat](https://boat.dev) | `boat`     | `BOAT_API_KEY`, `BOAT_BASE_URL` (optional) |
-
-## Supported components
-
-| Category    | Name       | Config                               |
-| ----------- | ---------- | ------------------------------------ |
-| `languages` | `node`     | `version`: major, required           |
-| `services`  | `postgres` | `version`: major, required           |
-| `services`  | `redis`    | none (latest)                        |
-| `services`  | `mysql`    | none (Ubuntu archive, 8.0 on 24.04)  |
-| `tools`     | `docker`   | none (latest, with Buildx + Compose) |
-| `tools`     | `gh`       | none (latest)                        |
-| `tools`     | `uv`       | `version`: x.y.z, optional           |
-| `tools`     | `bun`      | `version`: x.y.z, optional           |
-
-## Usage
+## Quick start
 
 Requires Node.js 22.12 or later.
 
 ```sh
 npm install
-cp .env.example .env
-npm run dev -- build examples/template.yml
+cp .env.example .env        # add your provider credentials
 ```
 
+Write a spec:
+
 ```yaml
+# template.yml
 version: 1
 name: development
 provider: boat
@@ -79,19 +65,63 @@ test:
   - run: node --version
 ```
 
-If a test step fails, Spade does not create the snapshot. See
+Build it:
+
+```sh
+npm run dev -- build template.yml
+```
+
+## Specification
+
+| Key         | Required | Description                                                            |
+| ----------- | -------- | ---------------------------------------------------------------------- |
+| `version`   | Yes      | Spec format version. Must be `1`.                                      |
+| `name`      | Yes      | Snapshot name.                                                         |
+| `provider`  | Yes      | Provider to build on. See [Providers](#providers).                     |
+| `os`        | No       | `distribution` and `version`. Default: Ubuntu 24.04.                   |
+| `languages` | No       | Map of language components. See [Components](#components).             |
+| `services`  | No       | Map of service components.                                             |
+| `tools`     | No       | Map of tool components.                                                |
+| `packages`  | No       | List of apt packages.                                                  |
+| `env`       | No       | Env vars for all build and test steps.                                 |
+| `workdir`   | No       | Working directory for all steps. Relative paths start at `/home/user`. |
+| `build`     | No       | Steps in order: `run: <command>` or `copy: { source, destination }`.   |
+| `test`      | No       | `run` steps. All must exit 0, or no snapshot is saved.                 |
+
+A component with no config can have an empty value (`redis:`). See
 [`examples/template.yml`](examples/template.yml) for a full example.
+
+## Providers
+
+| Provider                 | `provider` | Environment variables                      |
+| ------------------------ | ---------- | ------------------------------------------ |
+| [Boat](https://boat.dev) | `boat`     | `BOAT_API_KEY`, `BOAT_BASE_URL` (optional) |
+
+## Components
+
+| Category    | Name       | Config                               |
+| ----------- | ---------- | ------------------------------------ |
+| `languages` | `node`     | `version`: major, required           |
+| `services`  | `postgres` | `version`: major, required           |
+| `services`  | `redis`    | none (latest)                        |
+| `services`  | `mysql`    | none (Ubuntu archive, 8.0 on 24.04)  |
+| `tools`     | `docker`   | none (latest, with Buildx + Compose) |
+| `tools`     | `gh`       | none (latest)                        |
+| `tools`     | `uv`       | `version`: x.y.z, optional           |
+| `tools`     | `bun`      | `version`: x.y.z, optional           |
 
 ## SDK
 
 ```js
 import { createBuilder } from 'spade';
 
-const builder = createBuilder(); // built-in components and providers, env from process.env
+// Built-in components and providers. Credentials come from process.env.
+const builder = createBuilder();
 
+// Build from a file. Copy sources resolve against the file's directory.
 await builder.buildFromFile('template.yml');
 
-// Or pass the spec as an object. It is validated like the YAML file.
+// Build from an object. It gets the same validation as a file.
 await builder.build({
     version: 1,
     name: 'development',
@@ -99,18 +129,19 @@ await builder.build({
     languages: { node: { version: 22 } },
 });
 
-// Compile without building, to inspect the instructions.
+// Compile to a plan without building, to inspect the steps.
 const plan = await builder.plan({ version: 1, name: 'development', provider: 'boat' });
 ```
 
 ## Extending Spade
 
-Register your own components and providers on the builder.
+Custom components and providers are registered on the builder, and then work the same as the
+built-in ones.
 
 ### Custom component
 
-A component is a language, service or tool. `resolve` gets the config from the spec and returns
-the shell commands that install it.
+A component is a language, service or tool. `resolve` receives the component's config from the
+spec and returns the steps that install it.
 
 ```js
 // just.js
@@ -124,7 +155,7 @@ export const just = defineComponent({
         const tag = config.version ? ` --tag ${config.version}` : '';
 
         return [
-            ...prerequisites(), // apt-get update + curl, ca-certificates, gnupg
+            prerequisites(), // curl, ca-certificates, gnupg
             root(
                 `curl -sSf https://just.systems/install.sh | bash -s -- --to /usr/local/bin${tag}`,
             ),
@@ -133,12 +164,23 @@ export const just = defineComponent({
 });
 ```
 
-Helpers for component authors: `root`, `prerequisites`, `aptInstall`, `aptRepository`,
-`enableService`, `requireUbuntu`. A step can also be `{ type: 'copy', source, destination }`.
+| Helper                      | Returns                                                 |
+| --------------------------- | ------------------------------------------------------- |
+| `root(command)`             | A step that runs as root                                |
+| `aptInstall(packages)`      | An apt install step                                     |
+| `aptRepository(repo)`       | An apt repository step: key URL, repository URL, suite  |
+| `prerequisites()`           | An apt install step for curl, ca-certificates and gnupg |
+| `enableService(unit)`       | A step that enables a systemd unit                      |
+| `requireUbuntu(label, ctx)` | Nothing. Throws if the OS is not Ubuntu.                |
+
+Spade merges the apt steps of all components into one batch: it installs the prerequisites, adds
+all repositories, runs `apt-get update`, and runs one `apt-get install`. Other steps run after the batch, in order. Use
+`aptInstall` and `aptRepository` and not `apt-get` in `root()`, or each component runs its own
+`apt-get update`.
 
 ### Custom provider
 
-A provider gets the compiled plan and builds the snapshot on its platform.
+A provider receives the compiled plan and builds the snapshot on its platform.
 
 ```js
 // my-provider.js
@@ -148,13 +190,12 @@ export const myProvider = defineProvider({
     name: 'my-cloud',
 
     async validate(plan) {
-        // Reject plans you cannot build before you create resources.
+        // Throw for plans this platform cannot build.
     },
 
     async build(plan, context) {
         // 1. Create a sandbox.
-        // 2. Run plan.instructions, then plan.tests ({ type: 'run', command, user? } or
-        //    { type: 'copy', source, destination }). Copy sources resolve against context.rootDir.
+        // 2. Run plan.instructions, then plan.tests. Copy sources resolve against context.rootDir.
         // 3. Save the snapshot and delete the sandbox.
         return { id, name: plan.name, provider: 'my-cloud', duration, createdAt };
     },
@@ -178,8 +219,12 @@ await builder.build({
 });
 ```
 
-[`examples/extend/`](examples/extend/) has a runnable version. Its provider writes the plan to a
-bash script instead of a snapshot (`npm run build && node examples/extend/index.js`).
+A runnable version is in [`examples/extend/`](examples/extend/). Its provider writes the plan to
+a bash script instead of a snapshot:
+
+```sh
+npm run build && node examples/extend/index.js
+```
 
 ## Development
 
@@ -189,5 +234,5 @@ npm run check     # lint and format, with fixes
 npm run ci        # lint, typecheck, tests
 ```
 
-Git hooks (lefthook) install on `npm install`. On pre-commit they format the staged files. On
-pre-push they run `npm run ci`.
+Git hooks (lefthook) install on `npm install`. Pre-commit formats the staged files. Pre-push
+runs `npm run ci`.

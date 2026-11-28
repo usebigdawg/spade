@@ -25,7 +25,7 @@ export const UvComponent: Component = {
             : 'https://astral.sh/uv/install.sh';
 
         return [
-            ...prerequisites(),
+            prerequisites(),
             root(`curl -LsSf ${url} | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh`),
         ];
     },

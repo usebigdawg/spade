@@ -32,6 +32,7 @@ export type {
     BuildResult,
     CopyInstruction,
     OperatingSystem,
+    PlanComponent,
     RunInstruction,
 } from './packages/core/types.js';
 export { BoatProvider, type BoatProviderOptions } from './packages/providers/boat/index.js';
