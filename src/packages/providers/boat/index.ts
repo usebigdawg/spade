@@ -1,0 +1,369 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { SavedSnapshot } from '@boatdev/sdk';
+
+import { BoatApi, Configuration, waitUntilReady } from '@boatdev/sdk';
+
+import type { Provider } from '../../core/provider.js';
+import type { BuildPlan, BuildResult, BuildInstruction, BuildContext } from '../../core/types.js';
+
+export interface BoatProviderOptions {
+    apiKey: string;
+    baseUrl?: string;
+}
+
+export class BoatProvider implements Provider {
+    readonly name = 'boat';
+
+    private readonly client: BoatApi;
+
+    constructor(private readonly options: BoatProviderOptions) {
+        this.client = new BoatApi(
+            new Configuration({
+                basePath: options.baseUrl ?? 'https://boat.dev/api/v1',
+                accessToken: options.apiKey,
+            }),
+        );
+    }
+
+    async validate(plan: BuildPlan): Promise<void> {
+        if (!this.options.apiKey) {
+            throw new Error('Boat API key is required');
+        }
+
+        if (plan.provider !== this.name) {
+            throw new Error(
+                `Cannot build ${plan.provider} template using Boat`,
+            );
+        }
+
+        if (plan.os.distribution !== 'ubuntu' || plan.os.version !== '24.04') {
+            throw new Error(
+                'Boat currently only supports Ubuntu 24.04',
+            );
+        }
+
+        this.validateSnapshotName(plan.name);
+    }
+
+    async build(
+        plan: BuildPlan,
+        context: BuildContext,
+    ): Promise<BuildResult> {
+        const startedAt = Date.now();
+
+        await this.validate(plan);
+
+        const sandboxId = await this.createSandbox();
+
+        try {
+            console.log(`Sandbox created: ${sandboxId}`);
+
+            await waitUntilReady(this.client, sandboxId);
+
+            console.log('Sandbox ready');
+
+            await this.executeCommand(
+                sandboxId,
+                'sudo -n true',
+            );
+
+            const total = plan.instructions.length;
+
+            for (const [index, instruction] of plan.instructions.entries()) {
+                console.log(
+                    `[${index + 1}/${total}] Executing ${instruction.type}`,
+                );
+
+                if (instruction.type === 'run') {
+                    console.log(instruction.command);
+                }
+
+                await this.executeInstruction(
+                    sandboxId,
+                    instruction,
+                    context,
+                );
+            }
+
+            console.log('Build instructions completed');
+
+            for (const test of plan.tests) {
+                console.log(`Testing: ${test.command}`);
+
+                await this.executeInstruction(
+                    sandboxId,
+                    test,
+                    context,
+                );
+            }
+
+            console.log('Tests passed');
+
+            const snapshot = await this.createSnapshot(
+                sandboxId,
+                plan.name,
+            );
+
+            if (!snapshot.snapshotId) {
+                throw new Error('Snapshot artifact ID missing');
+            }
+
+            return {
+                id: snapshot.snapshotId,
+                name: snapshot.name,
+                provider: this.name,
+                duration: Date.now() - startedAt,
+                createdAt: snapshot.createdAt,
+            };
+        } finally {
+            await this.deleteSandbox(sandboxId);
+
+            console.log('Sandbox deleted');
+        }
+    }
+
+    private async createSandbox(): Promise<string> {
+        const result = await this.client.create({
+            type: 'small',
+            ttlSeconds: 1800,
+            noEnv: true,
+        });
+
+        return result.sandbox.id;
+    }
+
+    private async deleteSandbox(sandboxId: string): Promise<void> {
+        await this.client.deleteSandbox({
+            sandboxId,
+            xAsciiConfirmDelete: sandboxId,
+        });
+    }
+
+    private async executeCommand(
+        sandboxId: string,
+        command: string,
+    ): Promise<string> {
+        const startedAt = Date.now();
+
+        const result = await this.client.command({
+            sandboxId,
+            command,
+            timeoutSeconds: 600,
+        });
+
+        const duration = (Date.now() - startedAt) / 1000;
+
+        if (
+            !result.success ||
+            result.exitCode !== 0 ||
+            result.timedOut
+        ) {
+            throw new Error([
+                `Command failed: ${command}`,
+                `Exit code: ${result.exitCode}`,
+                `Timed out: ${result.timedOut}`,
+                `OOM killed: ${result.oomKilled}`,
+                `Signal: ${result.signal ?? 'none'}`,
+                `Duration: ${duration.toFixed(2)}s`,
+                '',
+                result.stdout,
+                result.stderr,
+            ].join('\n'));
+        }
+
+        console.log(
+            `Command completed in ${duration.toFixed(2)}s`,
+        );
+
+        return result.stdout ?? '';
+    }
+
+    private async executeInstruction(
+        sandboxId: string,
+        instruction: BuildInstruction,
+        context: BuildContext,
+    ): Promise<void> {
+        switch (instruction.type) {
+            case 'run': {
+                const command = instruction.user === 'root'
+                    ? `sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a bash -c ${this.escapeShell(instruction.command)}`
+                    : instruction.command;
+
+                const output = await this.executeCommand(
+                    sandboxId,
+                    command,
+                );
+
+                if (output.trim()) {
+                    console.log(output.trim());
+                }
+
+                break;
+            }
+
+            case 'copy': {
+                await this.copyFile(
+                    sandboxId,
+                    instruction.source,
+                    instruction.destination,
+                    context,
+                );
+
+                break;
+            }
+        }
+    }
+
+    private escapeShell(value: string): string {
+        return "'" + value.replace(/'/g, "'\\''") + "'";
+    }
+
+    private async copyFile(
+        sandboxId: string,
+        source: string,
+        destination: string,
+        context: BuildContext,
+    ): Promise<void> {
+        const sourcePath = resolve(context.rootDir, source);
+
+        const content = await readFile(sourcePath);
+
+        const temporaryPath = `/tmp/sandcastle-${randomUUID()}`;
+
+        const targetPath = destination.startsWith('/')
+            ? destination
+            : `/home/user/${destination}`;
+
+        try {
+            await this.client.writeFile({
+                sandboxId,
+                fileWriteRequest: {
+                    path: temporaryPath,
+                    content: content.toString('base64'),
+                    encoding: 'base64',
+                },
+            });
+
+            const target = this.escapeShell(targetPath);
+            const temporary = this.escapeShell(temporaryPath);
+
+            await this.executeCommand(
+                sandboxId,
+                `mkdir -p "$(dirname -- ${target})" && cp -- ${temporary} ${target}`,
+            );
+        } finally {
+            await this.executeCommand(
+                sandboxId,
+                `rm -f -- ${this.escapeShell(temporaryPath)}`,
+            );
+        }
+    }
+
+    private validateSnapshotName(name: string): void {
+        const reserved = new Set([
+            'latest',
+            'tree',
+            'pull',
+            'rm',
+            'save',
+            'current',
+            'self',
+            'new',
+        ]);
+
+        if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
+            throw new Error(
+                `Invalid Boat snapshot name: ${name}`,
+            );
+        }
+
+        if (reserved.has(name)) {
+            throw new Error(
+                `Reserved Boat snapshot name: ${name}`,
+            );
+        }
+    }
+
+    private async createSnapshot(
+        sandboxId: string,
+        name: string,
+    ): Promise<SavedSnapshot> {
+        console.log(`Creating snapshot: ${name}`);
+
+        const result = await this.client.saveSavedSnapshot({
+            savedSnapshotSaveRequest: {
+                sandboxId,
+                name,
+            },
+        });
+
+        if (!result.ok) {
+            throw new Error(
+                `Failed to create snapshot: ${name}`,
+            );
+        }
+
+        const snapshot = await this.waitForSnapshot(
+            name,
+            sandboxId,
+        );
+
+        console.log(`Snapshot ready: ${snapshot.snapshotId}`);
+
+        return snapshot;
+    }
+
+    private async waitForSnapshot(
+        name: string,
+        sandboxId: string,
+        timeoutMs: number = 600_000,
+    ): Promise<SavedSnapshot> {
+        const startedAt = Date.now();
+
+        while (Date.now() - startedAt < timeoutMs) {
+            const result = await this.client.getSavedSnapshot({
+                name,
+            });
+
+            if (!result.ok) {
+                throw new Error(
+                    `Failed to retrieve snapshot: ${name}`,
+                );
+            }
+
+            const snapshot = result.snapshot;
+
+            if (snapshot.sourceSandboxId !== sandboxId) {
+                await sleep(2000);
+                continue;
+            }
+
+            switch (snapshot.status) {
+                case 'ready':
+                    if (!snapshot.snapshotId) {
+                        throw new Error(
+                            `Snapshot ${name} is ready but has no artifact ID`,
+                        );
+                    }
+
+                    return snapshot;
+
+                case 'failed':
+                    throw new Error(
+                        `Snapshot ${name} failed: ${snapshot.error ?? 'Unknown error'}`,
+                    );
+
+                case 'saving':
+                    await sleep(2000);
+                    break;
+            }
+        }
+
+        throw new Error(
+            `Timed out waiting for snapshot: ${name}`,
+        );
+    }
+}

@@ -1,0 +1,30 @@
+version: 1
+name: development
+provider: boat
+
+os:
+  distribution: ubuntu
+  version: "24.04"
+
+languages:
+  node:
+    version: 22
+
+packages:
+  - git
+  - ripgrep
+
+build:
+  - run: sudo -n npm install -g typescript
+
+  - copy:
+      source: ./example.json
+      destination: /home/user/example.json
+
+test:
+  - run: node --version
+  - run: npm --version
+  - run: tsc --version
+  - run: rg --version
+  - run: cat /home/user/example.json
+  - run: node -e "require('node:assert').strictEqual(require('/home/user/example.json').application, 'sandcastle')"
