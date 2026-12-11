@@ -19,7 +19,7 @@ export class Compiler {
         const planComponents: PlanComponent[] = [];
 
         if (spec.packages.length > 0) {
-            if (os.distribution !== 'ubuntu') {
+            if (os.distribution !== 'ubuntu' && os.distribution !== 'debian') {
                 throw new Error(`Unsupported package manager for ${os.distribution}`);
             }
             steps.push({ type: 'apt-install', packages: spec.packages });
