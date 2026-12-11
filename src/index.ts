@@ -36,4 +36,5 @@ export type {
     RunInstruction,
 } from './packages/core/types.js';
 export { BoatProvider, type BoatProviderOptions } from './packages/providers/boat/index.js';
+export { E2BProvider, type E2BProviderOptions } from './packages/providers/e2b/index.js';
 export type { Specification, SpecificationInput } from './packages/schema/index.js';

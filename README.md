@@ -22,7 +22,7 @@ once and build it on any supported provider. To change provider, change one line
 
 ## Quick start
 
-Requires Node.js 22.12 or later.
+Requires Node.js 22.19 or later.
 
 ```sh
 npm install @usebigdawg/spade
@@ -93,9 +93,31 @@ A component with no config can have an empty value (`redis:`). See
 
 ## Providers
 
-| Provider                 | `provider` | Environment variables                      |
-| ------------------------ | ---------- | ------------------------------------------ |
-| [Boat](https://boat.dev) | `boat`     | `BOAT_API_KEY`, `BOAT_BASE_URL` (optional) |
+| Provider                 | `provider` | Environment variables                                                            |
+| ------------------------ | ---------- | -------------------------------------------------------------------------------- |
+| [Boat](https://boat.dev) | `boat`     | `BOAT_API_KEY`, `BOAT_BASE_URL` (optional)                                       |
+| [E2B](https://e2b.dev)   | `e2b`      | `E2B_API_KEY`, `E2B_API_URL`, `E2B_SANDBOX_URL`, `E2B_TEMPLATE` (default `base`) |
+
+For self-hosted E2B, set `E2B_API_URL` and `E2B_SANDBOX_URL` to your control API and sandbox
+gateway URLs. If Cloudflare Access protects the control API, set `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET`.
+
+Set `os` to match the base template. For a Debian 12 `base` template:
+
+```yaml
+version: 1
+name: development
+provider: e2b
+os: { distribution: debian, version: "12" }
+packages: [git]
+test:
+  - run: git --version
+```
+
+Spade supports `packages` and custom build steps on Debian. The built-in language, tool and
+service components require an Ubuntu template. E2B saves a named full snapshot after the tests
+pass. Use the returned `id` with `Sandbox.create()` on the same E2B instance. Reusing the spec
+name updates the named snapshot on E2B.
 
 ## Components
 
